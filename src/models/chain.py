@@ -55,7 +55,7 @@ class ChainResult:
     t_cond_c: float
     rejection_mode: RejectionMode
     q_reject_w: float
-    water_evap_kg_s: float
+    water_makeup_kg_s: float
     used_geothermal: bool
     q_geothermal_offset_w: float
     pue: float
@@ -112,15 +112,15 @@ def run_chain(
     if rejection_mode == "seawater":
         sw_result = seawater_reject(chiller_result.t_cond_c, m_dot_condenser, seawater_params)
         q_reject_w = sw_result.q_watts
-        water_evap_kg_s = 0.0
+        water_makeup_kg_s = 0.0
     else:
         ct_result = cooling_tower_reject(chiller_result.q_cond_w, heat_sink_c, tower_params)
         q_reject_w = ct_result.q_reject_w
-        water_evap_kg_s = ct_result.water_evap_kg_s
+        water_makeup_kg_s = ct_result.water_makeup_kg_s
 
     # 7. Metrics
     pue = compute_pue(q_it, chiller_result.w_comp_w)
-    wue = compute_wue(q_it, water_evap_kg_s)
+    wue = compute_wue(q_it, water_makeup_kg_s)
 
     exergy_cdu = hx_exergy_destroyed_w(q_it, rack_state.t_out_c, T_CHW_SUPPLY_DESIGN_C)
     exergy_chiller = chiller_exergy_destroyed_w(chiller_result.w_comp_w, chiller_params.eta_ii)
@@ -139,7 +139,7 @@ def run_chain(
         t_cond_c=chiller_result.t_cond_c,
         rejection_mode=rejection_mode,
         q_reject_w=q_reject_w,
-        water_evap_kg_s=water_evap_kg_s,
+        water_makeup_kg_s=water_makeup_kg_s,
         used_geothermal=use_geothermal,
         q_geothermal_offset_w=q_geothermal_offset_w,
         pue=pue,

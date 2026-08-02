@@ -6,5 +6,6 @@ data/synthetic/*.csv
 data/raw/*
 !data/raw/.gitkeep
 !data/synthetic/.gitkeep
+pinn/checkpoints/
 .ipynb_checkpoints/
 *.egg-info/

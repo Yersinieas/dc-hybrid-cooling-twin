@@ -60,6 +60,26 @@ pinn/                     placeholder for the PINN surrogate (phase 2)
 tests/                    pytest sanity checks (energy conservation, COP bounds, etc.)
 ```
 
+## Experiments: does the physics loss actually help?
+
+`experiments/run_low_data_experiment.py` trains the PINN (`pinn/model.py` +
+physics loss) against a plain MLP baseline (`pinn/baseline_model.py` —
+identical architecture, data loss only) across three regimes: the full
+synthetic pool, a 20%-stratified sparse subset, and the full pool with
+Gaussian noise on the PUE/WUE labels. All six resulting models are scored on
+one common held-out validation set. Results: `experiments/baseline_vs_pinn_low_data.md`
+(table + notes) and `.csv` (for your own analysis/plots).
+
+Run:  `python -m experiments.run_low_data_experiment`
+
+Headline finding: the physics loss measurably tightens PUE accuracy in the
+full and noisy-label regimes and makes seawater WUE predictions much closer
+to physically-correct zero — but at the current loss weighting, it also
+leaks into cooling-tower WUE predictions via the shared output head (see the
+"Notes" section in the results file). That's a real loss-balancing issue
+worth fixing before quoting the WUE numbers in an FYP writeup — a natural
+next step is per-term loss weights or separate output heads per branch.
+
 ## Quickstart (Windows / VS Code)
 
 ```powershell
@@ -72,21 +92,39 @@ python -m src.simulate
 
 # run tests
 pytest -q
+
+# train the PINN surrogate on the synthetic data
+python -m pinn.train
 ```
 
 ## Roadmap
 
-1. **v1 (this scaffold)** — reduced-order lumped-parameter model of the full hybrid
-   chain, generates synthetic ground truth across load/ambient sweeps.
-2. **v2** — PINN surrogate trained on the synthetic data, embedding the energy/exergy
-   balances as physics-loss terms (see `pinn/`), predicting T's, flows, PUE/WUE/exergy
-   as functions of load, ambient conditions, and configuration.
-3. **v3** — validate against any real operator data you can obtain; extend to PIKAN/KAN
-   and compare against the PINN baseline on accuracy, convergence, interpretability.
+1. **v1 (done)** — reduced-order lumped-parameter model of the full hybrid chain,
+   generates synthetic ground truth across load/ambient sweeps. Key parameters
+   tightened against real sources (see `src/config.py`): seawater supply temp
+   29.5C (Singapore Strait SST literature), chiller full-load eta_II = 0.62
+   (AHRI 550/590 large centrifugal COP data), CDU/seawater-HX UA from a stated
+   0.85 design-effectiveness target, chiller part-load COP curve fit to real
+   constant-flow centrifugal chiller data (banana-curve peak ~50% PLR), and
+   cooling tower water use from a real evaporation/drift/blowdown balance
+   (CTI/industry formulas) instead of a flat rule-of-thumb.
+2. **v2 (done, first pass)** — PINN surrogate (`pinn/`) trained on the synthetic
+   data, embedding three physics-loss terms: energy-balance consistency between
+   predicted PUE and COP, a second-law hinge penalty (COP <= COP_Carnot), and a
+   structural constraint (seawater branch can't consume water). Validation MAE:
+   PUE ~0.009, COP ~0.21, WUE ~0.16 L/kWh.
+3. **v3** — validate against any real operator data you can obtain; extend to
+   PIKAN/KAN and compare against the PINN baseline on accuracy, convergence,
+   interpretability.
 
 ## Honest status
 
-This is a fresh scaffold. The chain model in `src/models/` is a first-pass reduced-order
-approximation intended to be physically consistent (energy conserved, COP bounded by
-Carnot) rather than a validated design tool. Known simplifications are flagged inline
+The chain model in `src/models/` is a first-pass reduced-order approximation
+intended to be physically consistent (energy conserved, COP bounded by Carnot)
+rather than a validated design tool. Known simplifications are flagged inline
 with `# ASSUMPTION:` comments — tighten these as real data/datasheets come in.
+The PINN in `pinn/` is trained purely on this synthetic data — it has learned
+the reduced-order model's behaviour, not validated real-world behaviour. Treat
+v2 as proof that the PINN + physics-loss recipe works end-to-end; retrain
+against real telemetry before trusting its predictions for anything beyond
+exploration.

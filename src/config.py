@@ -71,39 +71,61 @@ class RackParams:
 
 # ---------------------------------------------------------------------------
 # CDU (secondary loop liquid-liquid HX) — effectiveness-NTU model
-# ASSUMPTION: fixed UA; in reality UA depends on flow rates on both sides.
+# UA is derived from a stated design-effectiveness target (0.85, typical for
+# a well-designed brazed-plate HX in a liquid-cooling loop) at the default
+# rack/secondary flow rates below, rather than an arbitrary guessed number.
+# See src/models/heat_exchanger.py:ua_from_target_effectiveness.
+# ASSUMPTION: still a design target, not a vendor-rated UA — replace with a
+# real datasheet UA if you get one.
 # ---------------------------------------------------------------------------
+CDU_DESIGN_EFFECTIVENESS = 0.85
+
+
 @dataclass(frozen=True)
 class CDUParams:
-    ua: float = 15000.0        # W/K, placeholder overall UA
+    ua: float = 14865.0        # W/K, derived — see CDU_DESIGN_EFFECTIVENESS above
     m_dot_secondary: float = 2.0  # kg/s, chilled-water side flow
 
 
 # ---------------------------------------------------------------------------
-# Chiller plant — Carnot-referenced COP model
-# COP_actual = eta_II * COP_carnot(T_evap, T_cond)
-# ASSUMPTION: eta_II ~0.4-0.55 is typical for large centrifugal chillers;
-# using 0.45 as a conservative placeholder (MHI GART-series chillers used in
-# SP's Marina Bay DCS report improved COP/IPLV vs older units — tune this
-# against a real datasheet when available).
+# Chiller plant — Carnot-referenced COP model x part-load curve
+# Full-load COP: AHRI 550/590, as before (eta_ii=0.62).
+# Part-load multiplier: quadratic fit to real constant-flow centrifugal
+# chiller data (100/75/50/25% load COP = 5.612/6.418/6.677/5.182), source:
+# Energy-Models.com chiller performance curve forum (client datasheet).
+# Shows the classic "banana curve" — COP peaks near 50-60% PLR, falls off
+# at both ends. Valid for PLR in [0.25, 1.0] (fit range); do not extrapolate
+# below 0.25.
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ChillerParams:
-    eta_ii: float = 0.45
+    eta_ii: float = 0.62
     t_cond_approach_c: float = 5.0  # approach temp above heat-rejection sink
+    q_rated_w: float = 80_000.0     # rated full-load duty (matches RackParams max)
+    plr_curve_c0: float = 0.50575
+    plr_curve_c1: float = 2.12356
+    plr_curve_c2: float = -1.64006
 
 
 # ---------------------------------------------------------------------------
 # Heat rejection: seawater HX (effectiveness-NTU) and cooling tower
 # (evaporative, simplified Merkel-style water consumption estimate).
-# ASSUMPTION: SG coastal seawater supply temp ~28-30 C typical, no strong
-# seasonal swing (tropical). Verify against NEA/MPA records if precision
-# matters for your FYP.
+# Source: peer-reviewed Singapore Strait SST study (2002-2019) - coastal
+# waters average 30-32 C, offshore 29-30 C; NOAA-derived long-term averages
+# show a narrow annual band, ~27-28 C in Dec-Jan (Northeast Monsoon) up to
+# ~29.5-30 C in Apr-Nov. Design point set at the long-term average; seasonal
+# min/max included for later sensitivity sweeps.
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class SeawaterHXParams:
-    ua: float = 40000.0       # W/K, placeholder
-    t_seawater_supply_c: float = 29.0
+    # UA derived from the same 0.85 design-effectiveness target, evaluated at
+    # full-load design conditions (T_evap=18C, T_seawater=29.5C, eta_II=0.62).
+    # See ua_from_target_effectiveness — same caveat as CDUParams: a design
+    # target, not a vendor-rated UA.
+    ua: float = 69785.0       # W/K, derived — see comment above
+    t_seawater_supply_c: float = 29.5
+    t_seawater_min_c: float = 27.0   # Dec-Jan (Northeast Monsoon)
+    t_seawater_max_c: float = 31.0   # Apr-Nov coastal peak
     m_dot_seawater: float = 5.0  # kg/s
 
 
@@ -111,8 +133,13 @@ class SeawaterHXParams:
 class CoolingTowerParams:
     approach_c: float = 4.0      # cold water temp above wet-bulb
     range_c: float = 5.5         # hot - cold water temp across tower
-    evap_fraction_of_range: float = 0.01  # ASSUMPTION: ~1% of circulated
-    # water evaporates per deg C of range (standard rule-of-thumb approx.)
+    # Evaporation: E = 0.00085 * flow * range(F) — standard CTI/industry
+    # constant (Delta Cooling Towers, HVAC Engineering references), converted
+    # to per-C here in code.
+    # Drift: 0.001% of flow, typical for modern high-efficiency eliminators.
+    # Blowdown: E / (COC - 1), COC=4 is a typical operating point (3-6 range).
+    drift_fraction: float = 0.00001
+    cycles_of_concentration: float = 4.0
 
 
 # ---------------------------------------------------------------------------

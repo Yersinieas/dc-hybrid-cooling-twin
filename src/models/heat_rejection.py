@@ -27,7 +27,10 @@ def seawater_reject(
 @dataclass
 class CoolingTowerResult:
     q_reject_w: float
-    water_evap_kg_s: float
+    evaporation_kg_s: float
+    drift_kg_s: float
+    blowdown_kg_s: float
+    water_makeup_kg_s: float  # total = evap + drift + blowdown, what WUE should use
     t_cold_water_out_c: float
 
 
@@ -37,20 +40,25 @@ def cooling_tower_reject(
     params: CoolingTowerParams,
 ) -> CoolingTowerResult:
     """
-    Simplified evaporative cooling tower model.
-    ASSUMPTION: water evaporation estimated via a rule-of-thumb fraction of
-    circulated flow per degree C of range, rather than a full Merkel-number
-    integration. This is adequate to show the WUE tradeoff vs seawater
-    rejection; refine with a proper Merkel model if your FYP needs tower
-    sizing accuracy.
+    Standard cooling tower water balance: M = E + D + B.
+    E = 0.00085 * flow * range(F) (CTI/industry constant, converted to per-C).
+    D = drift_fraction * flow.
+    B = E / (COC - 1).
     """
     t_cold_water_out_c = t_wet_bulb_c + params.approach_c
-    # circulated water flow implied by the heat duty and design range
     m_dot_circulated = q_reject_w / (4186.0 * params.range_c)
-    evap_fraction = params.evap_fraction_of_range * params.range_c
-    water_evap_kg_s = m_dot_circulated * evap_fraction
+
+    evap_const_per_c = 0.00085 * 1.8  # per-F constant -> per-C
+    evaporation_kg_s = evap_const_per_c * m_dot_circulated * params.range_c
+    drift_kg_s = params.drift_fraction * m_dot_circulated
+    blowdown_kg_s = evaporation_kg_s / (params.cycles_of_concentration - 1)
+    water_makeup_kg_s = evaporation_kg_s + drift_kg_s + blowdown_kg_s
+
     return CoolingTowerResult(
         q_reject_w=q_reject_w,
-        water_evap_kg_s=water_evap_kg_s,
+        evaporation_kg_s=evaporation_kg_s,
+        drift_kg_s=drift_kg_s,
+        blowdown_kg_s=blowdown_kg_s,
+        water_makeup_kg_s=water_makeup_kg_s,
         t_cold_water_out_c=t_cold_water_out_c,
     )

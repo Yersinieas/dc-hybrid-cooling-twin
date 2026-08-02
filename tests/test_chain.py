@@ -60,8 +60,30 @@ def test_geothermal_offset_reduces_chiller_duty():
 def test_cooling_tower_consumes_water_seawater_does_not():
     tower = run_chain(utilisation=0.6, t_ambient_c=30.0, rejection_mode="cooling_tower")
     sea = run_chain(utilisation=0.6, t_ambient_c=30.0, rejection_mode="seawater")
-    assert tower.water_evap_kg_s > 0
-    assert sea.water_evap_kg_s == 0
+    assert tower.water_makeup_kg_s > 0
+    assert sea.water_makeup_kg_s == 0
+
+
+def test_chiller_cop_peaks_at_partial_load():
+    from src.models.chiller_plant import chiller_plant
+    from src.config import ChillerParams
+
+    full = chiller_plant(q_evap_w=80_000, t_evap_c=18.0, t_heat_sink_c=29.0, params=ChillerParams())
+    half = chiller_plant(q_evap_w=40_000, t_evap_c=18.0, t_heat_sink_c=29.0, params=ChillerParams())
+    assert half.cop_actual > full.cop_actual  # banana curve: 50% PLR beats 100%
+
+
+def test_cooling_tower_water_balance_components_positive():
+    from src.models.heat_rejection import cooling_tower_reject
+    from src.config import CoolingTowerParams
+
+    result = cooling_tower_reject(q_reject_w=100_000, t_wet_bulb_c=27.0, params=CoolingTowerParams())
+    assert result.evaporation_kg_s > 0
+    assert result.drift_kg_s > 0
+    assert result.blowdown_kg_s > 0
+    assert result.water_makeup_kg_s == (
+        result.evaporation_kg_s + result.drift_kg_s + result.blowdown_kg_s
+    )
 
 
 def test_higher_ambient_hurts_cop():
