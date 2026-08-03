@@ -108,11 +108,18 @@ python -m pinn.train
    constant-flow centrifugal chiller data (banana-curve peak ~50% PLR), and
    cooling tower water use from a real evaporation/drift/blowdown balance
    (CTI/industry formulas) instead of a flat rule-of-thumb.
-2. **v2 (done, first pass)** — PINN surrogate (`pinn/`) trained on the synthetic
-   data, embedding three physics-loss terms: energy-balance consistency between
-   predicted PUE and COP, a second-law hinge penalty (COP <= COP_Carnot), and a
-   structural constraint (seawater branch can't consume water). Validation MAE:
-   PUE ~0.009, COP ~0.21, WUE ~0.16 L/kWh.
+2. **v2 (done)** — PINN surrogate (`pinn/`) predicting all six targets originally
+   scoped: PUE, WUE, chiller COP, rack return temp, condenser temp, and total
+   exergy destroyed — not just PUE/WUE/COP as in the first pass. Embeds three
+   physics-loss terms (energy-balance PUE-COP consistency, second-law COP <=
+   COP_Carnot hinge, seawater WUE ~= 0 structural constraint), plus a split-head
+   WUE architecture (separate heads per rejection_mode) that eliminates
+   gradient leakage between branches by construction rather than by loss-weight
+   tuning. Validated against a plain-MLP baseline across full/sparse/noisy-label
+   regimes in `experiments/baseline_vs_pinn_low_data.md` — physics loss wins on
+   PUE and WUE in every regime, and gives a 0% seawater-WUE violation rate vs.
+   the baseline's 100% under noisy labels. Full-data validation MAE: PUE
+   ~0.001, WUE ~0.01 L/kWh, COP ~0.06, temps ~0.04C, exergy ~30W.
 3. **v3** — validate against any real operator data you can obtain; extend to
    PIKAN/KAN and compare against the PINN baseline on accuracy, convergence,
    interpretability.

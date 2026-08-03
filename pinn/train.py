@@ -25,6 +25,12 @@ PHYSICS_WEIGHT_ENERGY = 1.0
 PHYSICS_WEIGHT_SECOND_LAW = 1.0
 PHYSICS_WEIGHT_SEAWATER_WUE = 1.0
 
+# target order: [pue, wue_l_per_kwh, chiller_cop, t_rack_return_c, t_cond_c,
+# total_exergy_destroyed_w] — scales chosen from data_utils/simulate.py ranges
+# (PUE ~1.1-1.2, COP ~5-20, WUE ~0-10, temps ~25-40C, exergy ~1.5-11kW).
+Y_SCALE = torch.tensor([1.0, 10.0, 10.0, 10.0, 10.0, 5000.0])
+TARGET_LABELS = ["pue", "wue_l_per_kwh", "chiller_cop", "t_rack_return_c", "t_cond_c", "total_exergy_destroyed_w"]
+
 torch.manual_seed(0)
 np.random.seed(0)
 
@@ -61,7 +67,7 @@ def physics_loss(pred, t_ambient_raw, is_seawater, used_geo):
     }
 
 
-def train(epochs: int = 2000, lr: float = 1e-3, physics_weight: float = 0.1):
+def train(epochs: int = 5000, lr: float = 2e-3, physics_weight: float = 0.1, hidden: int = 48, n_hidden_layers: int = 4):
     x, y, t_ambient_raw, is_seawater, used_geo = load_dataset()
 
     n = x.shape[0]
@@ -69,7 +75,7 @@ def train(epochs: int = 2000, lr: float = 1e-3, physics_weight: float = 0.1):
     n_train = int(0.8 * n)
     train_idx, val_idx = idx[:n_train], idx[n_train:]
 
-    model = CoolingTwinPINN()
+    model = CoolingTwinPINN(hidden=hidden, n_hidden_layers=n_hidden_layers)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
 
     x_train, y_train = x[train_idx], y[train_idx]
@@ -77,8 +83,8 @@ def train(epochs: int = 2000, lr: float = 1e-3, physics_weight: float = 0.1):
     x_val, y_val = x[val_idx], y[val_idx]
     t_val, sw_val, geo_val = t_ambient_raw[val_idx], is_seawater[val_idx], used_geo[val_idx]
 
-    # normalise targets for stable training (PUE ~1.1-1.2, COP ~5-20, WUE ~0-10)
-    y_scale = torch.tensor([1.0, 10.0, 10.0])
+    # normalise targets for stable training — see module-level Y_SCALE comment
+    y_scale = Y_SCALE
 
     for epoch in range(epochs):
         model.train()
@@ -111,7 +117,7 @@ def train(epochs: int = 2000, lr: float = 1e-3, physics_weight: float = 0.1):
     model.eval()
     with torch.no_grad():
         val_pred = model(x_val)
-    labels = ["pue", "wue_l_per_kwh", "chiller_cop"]
+    labels = TARGET_LABELS
     for i, label in enumerate(labels):
         mae = torch.mean(torch.abs(val_pred[:, i] - y_val[:, i])).item()
         print(f"val MAE [{label}]: {mae:.4f}")

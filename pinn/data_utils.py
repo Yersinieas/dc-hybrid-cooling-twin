@@ -18,14 +18,27 @@ def load_raw_dataframe() -> pd.DataFrame:
 
 
 def to_tensors(df: pd.DataFrame):
-    """df -> (x, y, t_ambient_raw, is_seawater, used_geo) tensors."""
+    """df -> (x, y, t_ambient_raw, is_seawater, used_geo) tensors.
+    y columns: [pue, wue_l_per_kwh, chiller_cop, t_rack_return_c, t_cond_c,
+    total_exergy_destroyed_w] — order matters, pinn/model.py outputs match it.
+    """
     is_seawater = (df["rejection_mode"] == "seawater").astype(float).values
     is_cooling_tower = 1.0 - is_seawater
     used_geo = df["used_geothermal"].astype(float).values
     t_ambient_norm = (df["t_ambient_c"].values - T_AMBIENT_MIN) / (T_AMBIENT_MAX - T_AMBIENT_MIN)
 
     x = np.stack([df["utilisation"].values, t_ambient_norm, is_cooling_tower, used_geo], axis=1)
-    y = np.stack([df["pue"].values, df["wue_l_per_kwh"].values, df["chiller_cop"].values], axis=1)
+    y = np.stack(
+        [
+            df["pue"].values,
+            df["wue_l_per_kwh"].values,
+            df["chiller_cop"].values,
+            df["t_rack_return_c"].values,
+            df["t_cond_c"].values,
+            df["total_exergy_destroyed_w"].values,
+        ],
+        axis=1,
+    )
     t_ambient_raw = df["t_ambient_c"].values
 
     return (

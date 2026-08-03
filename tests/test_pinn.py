@@ -6,13 +6,20 @@ from pinn.train import physics_loss
 
 
 def test_model_output_respects_physical_bounds():
+    from pinn.model import RACK_SUPPLY_C, T_EVAP_DESIGN_C
+
     model = CoolingTwinPINN()
     x = torch.rand(16, 4)
     pred = model(x)
-    pue, wue, cop = pred[:, 0], pred[:, 1], pred[:, 2]
+    pue, wue, cop, t_rack_return, t_cond, exergy = (
+        pred[:, 0], pred[:, 1], pred[:, 2], pred[:, 3], pred[:, 4], pred[:, 5]
+    )
     assert torch.all(pue >= 1.0)
     assert torch.all(wue >= 0.0)
     assert torch.all(cop >= 1.0)
+    assert torch.all(t_rack_return >= RACK_SUPPLY_C)
+    assert torch.all(t_cond >= T_EVAP_DESIGN_C)
+    assert torch.all(exergy >= 0.0)
 
 
 def test_cop_carnot_analytic_matches_hand_calc():
